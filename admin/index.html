@@ -1,0 +1,549 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trinity Church | Admin Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <main class="dashboard-container">
+
+        <header>
+            <h1>Trinity Congregation</h1>
+            <p>Church Administration Dashboard</p>
+            <button id="logoutBtn">Logout</button>
+        </header>
+
+        <section class="dashboard-section">
+
+            <h2 id="formHeading">Add New Announcement</h2>
+
+            <form id="announcementForm">
+
+                <label for="title">Programme Title</label>
+                <input type="text" id="title" required>
+
+                <label for="category">Category</label>
+                <input type="text" id="category"
+                       placeholder="e.g. Special Programme">
+
+                <label for="description">Description</label>
+                <textarea id="description" rows="4"></textarea>
+
+                <label for="eventDate">Date</label>
+                <input type="text" id="eventDate"
+                       placeholder="e.g. Sunday, 6 December 2026">
+
+                <label for="eventTime">Time</label>
+                <input type="text" id="eventTime"
+                       placeholder="e.g. 6:30 PM">
+
+                <label for="venue">Venue</label>
+                <input type="text" id="venue"
+                       placeholder="Church Auditorium">
+
+                <label for="poster">Upload Programme Poster</label>
+                <input type="file" id="poster" accept="image/*">
+                <div id="posterPreview" style="margin-top: 15px;">
+    <p>Poster preview will appear here.</p>
+</div>
+<div id="announcementPreview" style="margin-top: 20px; padding: 15px; border: 1px solid #ccc; border-radius: 8px;">
+    <h3>Announcement Preview</h3>
+    <h2 id="previewTitle">Announcement title will appear here</h2>
+    <p><strong>Category:</strong> <span id="previewCategory">Not selected</span></p>
+    <p><strong>Date:</strong> <span id="previewDate">Not set</span></p>
+    <p><strong>Time:</strong> <span id="previewTime">Not set</span></p>
+    <p><strong>Venue:</strong> <span id="previewVenue">Not set</span></p>
+    <p id="previewDescription">Announcement description will appear here.</p>
+</div>
+
+                <button type="submit" id="submitBtn">
+                    Publish Announcement
+                </button>
+
+                <button type="button" id="cancelEditBtn" hidden>
+                    Cancel Edit
+                </button>
+
+                <p id="formMessage"></p>
+
+            </form>
+
+        </section>
+
+        <section class="dashboard-section">
+
+            <h2>Existing Announcements</h2>
+
+            <div id="announcementList">
+                Loading announcements...
+            </div>
+
+        </section>
+
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script>
+
+        // SUPABASE CONNECTION
+        const SUPABASE_URL =
+            "https://vxjrfdfzlfakotxkztdc.supabase.co";
+
+        // Replace this placeholder with your existing Publishable key.
+        const SUPABASE_KEY = "sb_publishable_dwR7zMWeq0YBl6RRgjD9KA_jnuhu5jn";
+
+        const supabaseClient = window.supabase.createClient(
+            SUPABASE_URL,
+            SUPABASE_KEY
+        );
+
+
+        // PAGE ELEMENTS
+        const form = document.getElementById("announcementForm");
+        const formMessage = document.getElementById("formMessage");
+        const announcementList = document.getElementById("announcementList");
+        const submitBtn = document.getElementById("submitBtn");
+        const cancelEditBtn = document.getElementById("cancelEditBtn");
+        const formHeading = document.getElementById("formHeading");
+
+
+        // EDITING VARIABLES
+        let editingAnnouncementId = null;
+        let editingImageUrl = null;
+        // LIVE ANNOUNCEMENT DETAILS PREVIEW
+const previewFields = {
+    title: document.getElementById("previewTitle"),
+    category: document.getElementById("previewCategory"),
+    date: document.getElementById("previewDate"),
+    time: document.getElementById("previewTime"),
+    venue: document.getElementById("previewVenue"),
+    description: document.getElementById("previewDescription")
+};
+
+function updateAnnouncementPreview() {
+    previewFields.title.textContent =
+        document.getElementById("title").value || "Announcement title will appear here";
+
+    previewFields.category.textContent =
+        document.getElementById("category").value || "Not selected";
+
+    previewFields.date.textContent =
+        document.getElementById("eventDate").value || "Not set";
+
+    previewFields.time.textContent =
+        document.getElementById("eventTime").value || "Not set";
+
+    previewFields.venue.textContent =
+        document.getElementById("venue").value || "Not set";
+
+    previewFields.description.textContent =
+        document.getElementById("description").value || "Announcement description will appear here.";
+}
+
+["title", "category", "eventDate", "eventTime", "venue", "description"]
+.forEach(function(id) {
+    document.getElementById(id).addEventListener("input", updateAnnouncementPreview);
+});
+
+        // POSTER PREVIEW
+const posterInput = document.getElementById("poster");
+const posterPreview = document.getElementById("posterPreview");
+
+let previewImageUrl = null;
+
+posterInput.addEventListener("change", function() {
+    const file = this.files[0];
+
+    posterPreview.innerHTML = "";
+
+    if (!file) {
+        posterPreview.textContent = "No poster selected.";
+        return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+        posterPreview.textContent = "Please select an image file.";
+        this.value = "";
+        return;
+    }
+
+    if (previewImageUrl) {
+        URL.revokeObjectURL(previewImageUrl);
+    }
+
+    previewImageUrl = URL.createObjectURL(file);
+
+    const image = document.createElement("img");
+    image.src = previewImageUrl;
+    image.alt = "Selected poster preview";
+    image.style.maxWidth = "250px";
+    image.style.width = "100%";
+    image.style.marginTop = "10px";
+
+    posterPreview.appendChild(image);
+});
+
+
+        // CHECK ADMIN ACCESS
+        async function checkAdmin() {
+
+            const { data, error } =
+                await supabaseClient.auth.getUser();
+
+            if (error || !data.user) {
+                window.location.href = "login.html";
+                return false;
+            }
+
+            const { data: admin, error: adminError } =
+                await supabaseClient
+                    .from("admin_users")
+                    .select("user_id")
+                    .eq("user_id", data.user.id)
+                    .maybeSingle();
+
+            if (adminError || !admin) {
+                await supabaseClient.auth.signOut();
+                window.location.href = "login.html";
+                return false;
+            }
+
+            return true;
+        }
+
+
+        // LOAD ANNOUNCEMENTS
+        async function loadAnnouncements() {
+
+            const { data, error } = await supabaseClient
+                .from("announcements")
+                .select("*")
+                .order("created_at", { ascending: false });
+
+            if (error) {
+                announcementList.textContent =
+                    "Could not load announcements: " + error.message;
+                return;
+            }
+
+            announcementList.innerHTML = "";
+
+            if (!data || data.length === 0) {
+                announcementList.textContent =
+                    "No announcements have been added yet.";
+                return;
+            }
+
+            data.forEach(item => {
+
+                const card = document.createElement("div");
+                card.className = "announcement-item";
+
+                const heading = document.createElement("h3");
+                heading.textContent = item.title;
+
+                const details = document.createElement("p");
+                details.textContent = item.description || "";
+
+                const date = document.createElement("p");
+                date.textContent = item.event_date || "";
+
+                const time = document.createElement("p");
+                time.textContent = item.event_time || "";
+
+                const venue = document.createElement("p");
+                venue.textContent = item.venue || "";
+
+
+                // EDIT BUTTON
+                const editButton = document.createElement("button");
+                editButton.textContent = "Edit";
+
+                editButton.addEventListener("click", () => {
+
+                    editingAnnouncementId = item.id;
+                    editingImageUrl = item.image_url || null;
+
+                    document.getElementById("title").value =
+                        item.title || "";
+
+                    document.getElementById("category").value =
+                        item.category || "";
+
+                    document.getElementById("description").value =
+                        item.description || "";
+
+                    document.getElementById("eventDate").value =
+                        item.event_date || "";
+
+                    document.getElementById("eventTime").value =
+                        item.event_time || "";
+
+                    document.getElementById("venue").value =
+                        item.venue || "";
+
+                    document.getElementById("poster").value = "";
+                    updateAnnouncementPreview();
+
+                    formHeading.textContent = "Edit Announcement";
+                    submitBtn.textContent = "Save Changes";
+                    cancelEditBtn.hidden = false;
+
+                    formMessage.textContent =
+                        "Editing announcement. Make your changes and save.";
+
+                    form.scrollIntoView({
+                        behavior: "smooth"
+                    });
+
+                });
+
+
+                // DELETE BUTTON
+                const removeButton = document.createElement("button");
+                removeButton.textContent = "Delete";
+
+                removeButton.addEventListener("click", () => {
+                    deleteAnnouncement(item.id);
+                });
+
+
+                // ADD ELEMENTS TO CARD
+                card.append(
+                    heading,
+                    details,
+                    date,
+                    time,
+                    venue,
+                    editButton,
+                    removeButton
+                );
+
+
+                // DISPLAY POSTER
+                if (item.image_url) {
+
+                    const poster = document.createElement("img");
+
+                    poster.src = item.image_url;
+                    poster.alt = item.title + " poster";
+                    poster.style.maxWidth = "200px";
+
+                    card.insertBefore(poster, heading);
+                }
+
+                announcementList.appendChild(card);
+
+            });
+
+        }
+
+
+        // CANCEL EDITING
+        function cancelEditing() {
+
+            editingAnnouncementId = null;
+            editingImageUrl = null;
+
+            form.reset();
+
+            formHeading.textContent = "Add New Announcement";
+            submitBtn.textContent = "Publish Announcement";
+
+            cancelEditBtn.hidden = true;
+
+            formMessage.textContent = "";
+        }
+
+        cancelEditBtn.addEventListener("click", cancelEditing);
+
+
+        // PUBLISH OR UPDATE ANNOUNCEMENT
+        form.addEventListener("submit", async function(event) {
+
+            event.preventDefault();
+
+            const isEditing = editingAnnouncementId !== null;
+
+            formMessage.textContent = isEditing
+                ? "Saving changes..."
+                : "Publishing announcement...";
+
+            submitBtn.disabled = true;
+
+            const title = document.getElementById("title").value.trim();
+            const category = document.getElementById("category").value.trim();
+            const description = document.getElementById("description").value.trim();
+            const eventDate = document.getElementById("eventDate").value.trim();
+            const eventTime = document.getElementById("eventTime").value.trim();
+            const venue = document.getElementById("venue").value.trim();
+
+            const posterFile =
+                document.getElementById("poster").files[0];
+
+            // Keep the old poster when editing without a new upload.
+            let imageUrl = isEditing ? editingImageUrl : null;
+
+
+            // UPLOAD NEW POSTER IF SELECTED
+            if (posterFile) {
+
+                const safeName = posterFile.name.replace(
+                    /[^a-zA-Z0-9._-]/g,
+                    "_"
+                );
+
+                const filePath = Date.now() + "-" + safeName;
+
+                const { error: uploadError } =
+                    await supabaseClient.storage
+                        .from("church-announcements")
+                        .upload(filePath, posterFile);
+
+                if (uploadError) {
+
+                    formMessage.textContent =
+                        "Poster upload failed: " + uploadError.message;
+
+                    submitBtn.disabled = false;
+                    return;
+                }
+
+                const { data: imageData } =
+                    supabaseClient.storage
+                        .from("church-announcements")
+                        .getPublicUrl(filePath);
+
+                imageUrl = imageData.publicUrl;
+            }
+
+
+            // ANNOUNCEMENT DETAILS
+            const announcementDetails = {
+                title: title,
+                category: category,
+                description: description,
+                event_date: eventDate,
+                event_time: eventTime,
+                venue: venue,
+                image_url: imageUrl,
+                published: true
+            };
+
+
+            let result;
+
+            if (isEditing) {
+
+                // UPDATE EXISTING ANNOUNCEMENT
+                result = await supabaseClient
+                    .from("announcements")
+                    .update(announcementDetails)
+                    .eq("id", editingAnnouncementId);
+
+            } else {
+
+                // INSERT NEW ANNOUNCEMENT
+                result = await supabaseClient
+                    .from("announcements")
+                    .insert([announcementDetails]);
+
+            }
+
+
+            if (result.error) {
+
+                formMessage.textContent =
+                    "Could not save announcement: " +
+                    result.error.message;
+
+                submitBtn.disabled = false;
+                return;
+            }
+
+
+            // SUCCESS
+            form.reset();
+
+            editingAnnouncementId = null;
+            editingImageUrl = null;
+
+            formHeading.textContent = "Add New Announcement";
+            submitBtn.textContent = "Publish Announcement";
+
+            cancelEditBtn.hidden = true;
+            submitBtn.disabled = false;
+
+            formMessage.textContent = isEditing
+                ? "Announcement updated successfully!"
+                : "Announcement published successfully!";
+
+            await loadAnnouncements();
+
+        });
+
+
+        // DELETE ANNOUNCEMENT
+        async function deleteAnnouncement(id) {
+
+            if (!confirm("Delete this announcement?")) {
+                return;
+            }
+
+            const { error } = await supabaseClient
+                .from("announcements")
+                .delete()
+                .eq("id", id);
+
+            if (error) {
+
+                alert(
+                    "Could not delete announcement: " + error.message
+                );
+
+                return;
+            }
+
+            if (editingAnnouncementId === id) {
+                cancelEditing();
+            }
+
+            await loadAnnouncements();
+
+        }
+
+
+        // LOGOUT
+        document.getElementById("logoutBtn")
+            .addEventListener("click", async function() {
+
+                await supabaseClient.auth.signOut();
+
+                window.location.href = "login.html";
+
+            });
+
+
+        // START DASHBOARD
+        async function startDashboard() {
+
+            const authorised = await checkAdmin();
+
+            if (authorised) {
+                await loadAnnouncements();
+            }
+
+        }
+
+        startDashboard();
+
+    </script>
+
+</body>
+</html>
