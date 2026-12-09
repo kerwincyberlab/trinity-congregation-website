@@ -1,0 +1,38 @@
+# Trinity Congregation Website
+
+A website developed for the Presbyterian Church of Ghana, Trinity Congregation, Kwashieman.
+
+## About the Project
+
+The website provides church members and visitors with information about the congregation, church announcements, upcoming programmes and activities.
+
+## Features
+
+- Church homepage
+- Church announcements and event information
+- Announcement poster display
+- Admin login dashboard
+- Publish, edit and delete announcements
+- Poster uploads
+- Password reset functionality
+
+## Technologies Used
+
+- HTML
+- CSS
+- JavaScript
+- Supabase (Authentication, Database and Storage)
+- GitHub
+- Vercel
+
+## Live Website
+
+https://trinity-congregation-church.vercel.app
+
+## Purpose
+
+This project was developed to improve access to church information and provide a simple way for church administrators to manage announcements online.
+
+## Developer
+
+Developed as a practical web development project.
